@@ -146,10 +146,10 @@ def main():
             pause = sum(min(e, t1) - max(s, t0) for s, e in sil if e > t0 and s < t1)
             speech = max(0.01, (t1 - t0) - pause)
             letters = len(re.sub(r"[^\w]", "", line["spoken"]))
-            report.append({"id": line["id"], "take": take["take"], "start": round(t0, 3), "end": round(t1, 3),
+            report.append({"id": line["id"], "take": take_name, "start": round(t0, 3), "end": round(t1, 3),
                            "speech_s": round(speech, 2), "letters": letters, "lps": round(letters / speech, 2), "text": line["text"]})
             last = i == len(lines) - 1
-            segments.append({"id": line["id"], "scene": take["take"], "caption": line["text"], "vo": line["spoken"],
+            segments.append({"id": line["id"], "scene": take_name, "caption": line["text"], "vo": line["spoken"],
                              "gap_after": line.get("gap_after", a.take_gap if last else a.gap)})
         print(f"{take_name:<20} {len(lines)} lines, {len(inner)} pauses, {speech_end - speech_start:5.1f}s of speech")
 
