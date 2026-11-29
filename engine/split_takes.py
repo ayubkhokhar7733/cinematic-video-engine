@@ -113,8 +113,9 @@ def main():
     cut_before = json.loads(ov.read_text()).get("cut_before", {}) if ov.exists() else {}
 
     report, segments = [], []
-    for take in script["takes"]:
-        wav = tdir / f"{take['take']}.wav"
+    for i, take in enumerate(script["takes"]):
+        take_name = take.get("take", f"T{i+1:02d}")
+        wav = tdir / f"{take_name}.wav"
         if not wav.exists():
             sys.exit(f"missing take: {wav}")
         sil, total = silences(wav)
@@ -132,7 +133,7 @@ def main():
             cands = [(s, e) for s, e in inner if s > g0 + 0.05 and e < g1 - 0.05]
             cuts = choose_cuts(cands, w[a_i:b_i], g0, g1)
             if cuts is None:
-                sys.exit(f"{take['take']}: only {len(cands)} pauses for {b_i - a_i} lines; re-record with clearer pauses "
+                sys.exit(f"{take_name}: only {len(cands)} pauses for {b_i - a_i} lines; re-record with clearer pauses "
                          "or add a cut_before override in audio/overrides.json")
             bounds += [(s + e) / 2 for s, e in cuts]
             if b_i < len(lines):
@@ -150,7 +151,7 @@ def main():
             last = i == len(lines) - 1
             segments.append({"id": line["id"], "scene": take["take"], "caption": line["text"], "vo": line["spoken"],
                              "gap_after": line.get("gap_after", a.take_gap if last else a.gap)})
-        print(f"{take['take']:<20} {len(lines)} lines, {len(inner)} pauses, {speech_end - speech_start:5.1f}s of speech")
+        print(f"{take_name:<20} {len(lines)} lines, {len(inner)} pauses, {speech_end - speech_start:5.1f}s of speech")
 
     med = sorted(r["lps"] for r in report)[len(report) // 2]
     flagged = 0
