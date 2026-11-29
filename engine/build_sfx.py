@@ -49,26 +49,56 @@ def sfx_whoosh(dur=0.35):
     return 0.22 * soft * env
 
 
-def ambient_bed(duration: float) -> np.ndarray:
-    """Warm, unobtrusive documentary drone pad (C2 + G2 + D3)."""
+def load_or_synthesize_ambient(duration: float, engine_dir: pathlib.Path) -> np.ndarray:
+    """Load high-production cinematic background track if available, or synthesize high-grade stereo bed."""
+    audio_assets = engine_dir / "assets" / "audio"
+    candidate_tracks = [
+        audio_assets / "mystery_cinematic_bed.wav",
+        audio_assets / "ancient_discovery_bed.wav"
+    ]
+    for track_path in candidate_tracks:
+        if track_path.exists():
+            try:
+                with wave.open(str(track_path), "rb") as wf:
+                    n_channels = wf.getnchannels()
+                    sr = wf.getframerate()
+                    frames = wf.readframes(wf.getnframes())
+                    data = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32767.0
+                    if n_channels == 2:
+                        # Convert stereo to mono for SFX mixing bus
+                        data = data.reshape(-1, 2).mean(axis=1)
+                    target_len = int(SR * duration)
+                    if len(data) >= target_len:
+                        track = data[:target_len].copy()
+                    else:
+                        repeats = int(np.ceil(target_len / len(data)))
+                        track = np.tile(data, repeats)[:target_len].copy()
+                    # Apply smooth fade in/out
+                    t = np.linspace(0, duration, target_len, False)
+                    fade_in = np.minimum(1.0, t / 2.5)
+                    fade_out = np.minimum(1.0, (duration - t) / 2.5)
+                    # Low background level (-22dB) so narration stays dominant and crisp
+                    return track * fade_in * fade_out * 0.12
+            except Exception as e:
+                print(f"Notice: could not load {track_path.name}: {e}")
+
+    # Fallback to harmonic drone pad
     n = int(SR * duration)
     t = np.linspace(0, duration, n, False)
-    pad = (
-        0.45 * np.sin(2 * np.pi * 65.41 * t)
-        + 0.30 * np.sin(2 * np.pi * 98.00 * t)
-        + 0.20 * np.sin(2 * np.pi * 146.83 * t)
-    )
-    # Gentle breathing LFO
-    lfo = 0.75 + 0.25 * np.sin(2 * np.pi * 0.12 * t)
-    fade_in = np.minimum(1.0, t / 1.5)
-    fade_out = np.minimum(1.0, (duration - t) / 2.0)
-    return 0.065 * pad * lfo * fade_in * fade_out
+    sub = 0.40 * np.sin(2 * np.pi * 36.71 * t)
+    bass = 0.30 * np.sin(2 * np.pi * 73.42 * t)
+    pad = 0.20 * np.sin(2 * np.pi * 146.83 * t) + 0.15 * np.sin(2 * np.pi * 174.61 * t)
+    lfo = 0.85 + 0.15 * np.sin(2 * np.pi * 0.05 * t)
+    fade_in = np.minimum(1.0, t / 2.5)
+    fade_out = np.minimum(1.0, (duration - t) / 2.5)
+    return 0.045 * (sub + bass + pad) * lfo * fade_in * fade_out
 
 
 def main():
     if len(sys.argv) < 3 or sys.argv[1] != "--project":
         sys.exit("Usage: python build_sfx.py --project <dir>")
     proj = pathlib.Path(sys.argv[2]).resolve()
+    engine_dir = pathlib.Path(__file__).resolve().parent.parent
     cues_path = proj / "sfx_cues.json"
     narration = proj / "audio" / "narration.m4a"
     out_mix = proj / "audio" / "mix.m4a"
@@ -79,7 +109,7 @@ def main():
 
     data = json.loads(cues_path.read_text(encoding="utf-8"))
     dur = float(data.get("duration", 20.0)) + 0.5
-    track = ambient_bed(dur)
+    track = load_or_synthesize_ambient(dur, engine_dir)
 
     pops = sfx_pop()
     impacts = sfx_impact()
@@ -94,17 +124,17 @@ def main():
             continue
         clip = impacts if ctype == "impact" else whooshes if ctype in ("whoosh", "pan") else pops
         end = min(len(track), idx + len(clip))
-        track[idx:end] += clip[: end - idx] * gain * 0.55
+        track[idx:end] += clip[: end - idx] * gain * 0.40
 
     sfx_wav = proj / "audio" / "sfx_bed.wav"
     write_wav(sfx_wav, track)
 
-    # Mix narration (0dB) + sfx_bed (-2dB) -> mix.m4a
+    # Mix narration (0dB) with background bed (-14dB lower for clean documentary listening)
     cmd = [
         "ffmpeg", "-y", "-v", "error",
         "-i", str(narration),
         "-i", str(sfx_wav),
-        "-filter_complex", "[0:a]volume=1.0[a0];[1:a]volume=0.85[a1];[a0][a1]amix=inputs=2:duration=first:dropout_transition=2[out]",
+        "-filter_complex", "[0:a]volume=1.0[a0];[1:a]volume=0.35[a1];[a0][a1]amix=inputs=2:duration=first:dropout_transition=2[out]",
         "-map", "[out]", "-c:a", "aac", "-b:a", "192k",
         str(out_mix),
     ]
