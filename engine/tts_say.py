@@ -54,8 +54,8 @@ def main():
                  "or record takes elsewhere and save them as audio/takes/<take>.wav")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
-        for take in script["takes"]:
-            name = take["take"]
+        for i, take in enumerate(script["takes"]):
+            name = take.get("take", f"T{i+1:02d}")
             if only and name not in only:
                 continue
             lines = [l["spoken"].strip() for l in take["lines"]]
