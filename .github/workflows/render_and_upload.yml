@@ -156,18 +156,7 @@ jobs:
           EOF
           else
             # Support both raw JSON and Base64-encoded payload safely
-            python3 -c "
-            import os, sys, base64, json
-            raw = os.environ.get('SCRIPT_PAYLOAD', '').strip()
-            try:
-                # Try b64 decode first
-                decoded = base64.b64decode(raw).decode('utf-8')
-                data = json.loads(decoded)
-            except Exception:
-                data = json.loads(raw)
-            with open('payload.json', 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2)
-            "
+            python3 -c "import os, sys, base64, json; raw = os.environ.get('SCRIPT_PAYLOAD', '').strip(); data = json.loads(base64.b64decode(raw).decode('utf-8') if raw.startswith('ey') else raw); open('payload.json', 'w', encoding='utf-8').write(json.dumps(data, indent=2))"
           fi
 
       - name: Execute Cinematic Generation & Upload
